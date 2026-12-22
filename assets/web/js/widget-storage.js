@@ -6,9 +6,11 @@
 // What a srcdoc page can't have: its address is about:srcdoc. A <base> keeps relative links on the widget's folder and
 // URLs built from location.href resolve as on the real page (so Homey.getWidgetInstanceId() works), but code reading
 // location.search or location.pathname itself sees about:srcdoc.
+// A sandboxed widget without storage is loaded this way too if it uses haptics (widget-haptics.js).
 
 import { widgetHosts } from './crossframe-host.js';
 import { STORAGE_KEY } from './state.js';
+import { silenceHaptics } from './widget-haptics.js';
 
 const PREFIX = 'WD_STORAGE';
 // Characters per app (keys and values), well within the browser's limit for this page, which also holds the key.
@@ -37,7 +39,7 @@ function writeItems(appId, items) {
 const used = (items) => Object.entries(items).reduce((sum, [key, value]) => sum + key.length + value.length, 0);
 
 // Runs first in the widget's frame, before Homey's scripts. Serialised into the page, so it uses nothing from here.
-function frameScript({ prefix, href, items, quota }) {
+function frameScript({ href }) {
   // URLs resolved against the frame's own address resolve against the widget's real one.
   const NativeURL = URL;
   const real = (value) => (String(value) === 'about:srcdoc' ? href : value);
@@ -50,6 +52,21 @@ function frameScript({ prefix, href, items, quota }) {
   if (NativeURL.parse) FrameURL.parse = (url, ...base) => NativeURL.parse(real(url), ...base.map(real));
   window.URL = FrameURL;
 
+  // With the <base>, a link to "#…" would load the widget's real page, without this script; scroll like the browser
+  // does instead. Left to the widget if it handled the click itself.
+  addEventListener('click', (event) => {
+    const link = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
+    if (link == null || event.defaultPrevented || (link.target && link.target !== '_self')) return;
+    event.preventDefault();
+    const id = decodeURIComponent(link.getAttribute('href').slice(1));
+    const target = id ? (document.getElementById(id) ?? document.getElementsByName(id)[0]) : null;
+    if (target) target.scrollIntoView();
+    else if (!id || id === 'top') scrollTo(0, 0);
+  });
+}
+
+// Runs next in the storage mode: the frame's localStorage and sessionStorage. Serialised like frameScript.
+function storageScript({ prefix, href, items, quota }) {
   const post = (change) => parent.postMessage(prefix + JSON.stringify(change), '*');
 
   // A Storage lookalike over a Map; changes to a persistent one go to the page, which keeps them.
@@ -125,28 +142,22 @@ function frameScript({ prefix, href, items, quota }) {
     else return;
     dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue: change.set != null ? String(change.value) : null, url: href }));
   });
-
-  // With the <base>, a link to "#…" would load the widget's real page, without this script; scroll like the browser
-  // does instead. Left to the widget if it handled the click itself.
-  addEventListener('click', (event) => {
-    const link = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
-    if (link == null || event.defaultPrevented || (link.target && link.target !== '_self')) return;
-    event.preventDefault();
-    const id = decodeURIComponent(link.getAttribute('href').slice(1));
-    const target = id ? (document.getElementById(id) ?? document.getElementsByName(id)[0]) : null;
-    if (target) target.scrollIntoView();
-    else if (!id || id === 'top') scrollTo(0, 0);
-  });
 }
+
+// A script tag calling fn, serialised, with config.
+const inlineScript = (fn, config) => `<script>(${fn})(${JSON.stringify(config).replace(/</g, '\\u003c')});</script>`;
 
 // The widget page at src (on the Homey) loaded into the sandboxed iframe as srcdoc, with storage for its app.
 export async function loadWithStorage(iframe, src, appId) {
   const response = await fetch(src);
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
   const html = await response.text();
-  const config = JSON.stringify({ prefix: PREFIX, href: src, items: readItems(appId), quota: QUOTA })
-    .replace(/</g, '\\u003c');
-  const head = `<base href="${src.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"><script>(${frameScript})(${config});</script>`;
+  loadAsSrcdoc(iframe, src, html, inlineScript(storageScript, { prefix: PREFIX, href: src, items: readItems(appId), quota: QUOTA }));
+}
+
+// html, the widget page at src, loaded into the sandboxed iframe as srcdoc, with our scripts in front.
+export function loadAsSrcdoc(iframe, src, html, scripts = '') {
+  const head = `<base href="${src.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">${inlineScript(frameScript, { href: src })}<script>(${silenceHaptics})(window);</script>${scripts}`;
   // Homey adds its scripts to the page's <head>, so there is always one; ours goes in front of them.
   const opening = /<head\b[^>]*>/i.exec(html);
   iframe.srcdoc = opening

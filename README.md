@@ -91,6 +91,7 @@ assets/web/
   js/dashboard-save.js  saves changes to a dashboard (queued, optionally shown before they're saved)
   js/widget-modes.js    how each app widget runs: sandboxed, with storage or trusted
   js/widget-storage.js  localStorage for sandboxed app widgets (loaded as srcdoc with a script in front)
+  js/widget-haptics.js  makes Homey.hapticFeedback() do nothing in app widgets, where it would throw on a mouse click
   js/widgets/index.js   registry of widget types → title, data needed, mount function
   js/widgets/*.js       one module per widget type
   js/sheets/            device controls; lights / speakers / batteries / climate zone sheets; widget settings
@@ -123,6 +124,8 @@ A sandboxed widget has no storage, which breaks widgets that cache or remember t
 
 - **Sandboxed with storage**: the page fetches the widget's HTML and loads it as `srcdoc`, still sandboxed, with a `<base>` for its folder and a script in front that gives it a `localStorage` this page keeps per app (256 KB each; an app's widgets share it, changes reach its other open frames) and a `sessionStorage` for the frame's lifetime. URLs built from `location.href` resolve against the widget's real address, so `Homey.getWidgetInstanceId()` works, but code that reads `location.search` or `location.pathname` itself sees `about:srcdoc`.
 - **Trusted**: no sandbox, as in the Homey app. The widget can read the key every paired browser uses.
+
+Homey's widget SDK throws in `Homey.hapticFeedback()` unless a touch just ended, so a mouse or keyboard click would do nothing in widgets that call it. In every mode the call does nothing instead. For a sandboxed widget that takes a script in its page, so one whose HTML or own scripts mention `hapticFeedback` is loaded as `srcdoc` too, without storage. One that would break that way (it mentions `location.search`, `location.pathname`, `pushState` or `replaceState`, or has no doctype) isn't, and other sandboxed widgets load straight from the Homey too.
 
 Pairing hands every approved browser the same key, so it lives in the app settings and in each browser's storage. Anyone on the network can ask for a code, but only a browser you approve gets the key, and only the browser holding the random poll id can collect it. To sign out one browser, clear its storage (**Settings → Forget** on the dashboard); to sign out all of them, delete the key in my.homey.app and save a new one. Never give the key `homey.app.control`: with it, a paired browser could change this app's settings and approve itself or others.
 

@@ -4,8 +4,9 @@ import { applyWidgetHeight, widgetHosts } from '../crossframe-host.js';
 import { requireData } from '../data.js';
 import { el, note } from '../dom.js';
 import { state } from '../state.js';
+import { pageWithHaptics, silenceHaptics } from '../widget-haptics.js';
 import { widgetMode } from '../widget-modes.js';
-import { loadWithStorage } from '../widget-storage.js';
+import { loadAsSrcdoc, loadWithStorage } from '../widget-storage.js';
 
 // No allow-popups-to-escape-sandbox: a popup that escaped would run unsandboxed, and one opened on a Homey address
 // could run an app's code on this page's origin, where the API key is.
@@ -65,8 +66,21 @@ export function mountAppWidget({ widget, section, body, setTitle }) {
       console.info(`Widget storage: ${error.message}`);
       iframe.src = src;
     });
-  } else {
+  } else if (mode === 'trusted') {
+    iframe.addEventListener('load', () => {
+      try {
+        silenceHaptics(iframe.contentWindow);
+      } catch {
+        // The widget went to a page on another origin.
+      }
+    });
     iframe.src = src;
+  } else {
+    // This page can't reach into the sandboxed frame, so a widget that uses haptics is loaded with a script in front.
+    pageWithHaptics(src).catch(() => null).then((html) => {
+      if (html == null) iframe.src = src;
+      else loadAsSrcdoc(iframe, src, html);
+    });
   }
 
   return () => {
