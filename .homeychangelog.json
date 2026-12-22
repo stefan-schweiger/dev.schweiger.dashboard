@@ -22,5 +22,8 @@
   },
   "1.4.1": {
     "en": "Fixed: Google Nest cameras play live, locks show Locked or Unlocked and windows how far they're open, an idle thermostat looks like it does in the Homey app, active devices that aren't lights turn blue, the sideways scrollbar stays at the bottom of the window, and an empty note shows as empty."
+  },
+  "1.4.2": {
+    "en": "Fixed: buttons in app widgets that use haptic feedback now also respond to mouse and keyboard clicks."
   }
 }
