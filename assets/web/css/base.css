@@ -83,7 +83,8 @@ html.kiosk, .kiosk body { overscroll-behavior: none; }
 .kiosk input { -webkit-user-select: text; user-select: text; }
 
 /* ----- Board ----- */
-/* Columns keep their width and scroll sideways, snapping per column; on phones the next column peeks in. */
+/* As many columns as fit at about 440px share the board's width, and a swipe moves a whole screen of them. On phones
+   it moves one column, and the next one peeks in. */
 .board {
   --column-width: min(440px, calc(100vw - 56px));
   display: flex;
@@ -92,7 +93,7 @@ html.kiosk, .kiosk body { overscroll-behavior: none; }
   padding: 4px 16px 32px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
+  scroll-snap-type: x mandatory;
   scroll-padding-inline: 16px;
   /* Fills the window under the bar, so the sideways scrollbar sits at the bottom of the window, not under short
      columns. Fitted to the width, it has none. */
@@ -100,11 +101,29 @@ html.kiosk, .kiosk body { overscroll-behavior: none; }
 }
 .fit .board { flex-grow: 0; }
 @media (max-width: 760px) {
-  .board { scroll-snap-type: x mandatory; gap: 16px; }
+  .board { gap: 16px; }
   .bar h1 { font-size: 28px; }
 }
+/* Above phone size: the number of columns that brings their width closest to 440px. Only the first of each screen is a
+   place to stop, which :nth-child can't take from a variable, so each number has its own rules. */
+@media (min-width: 761px) {
+  .board { --column-width: calc((100% - (var(--columns) - 1) * 24px) / var(--columns)); }
+  .column { scroll-snap-stop: always; }
+  /* A screen's width from its first column on, so the last screen starts at its own first column too when it is only
+     part filled. The first screen needs none, which keeps a few columns centred. */
+  .column:not(:first-child) { position: relative; }
+  .column:not(:first-child)::after { content: ""; position: absolute; top: 0; left: 0; width: calc(var(--columns) * 100% + (var(--columns) - 1) * 24px + 16px); height: 1px; pointer-events: none; }
+}
+@media (761px <= width < 1168px) { .board { --columns: 2; } .column:not(:nth-child(2n + 1)) { scroll-snap-align: none; } .column:not(:nth-child(2n + 1))::after { content: none; } }
+@media (1168px <= width < 1632px) { .board { --columns: 3; } .column:not(:nth-child(3n + 1)) { scroll-snap-align: none; } .column:not(:nth-child(3n + 1))::after { content: none; } }
+@media (1632px <= width < 2096px) { .board { --columns: 4; } .column:not(:nth-child(4n + 1)) { scroll-snap-align: none; } .column:not(:nth-child(4n + 1))::after { content: none; } }
+@media (2096px <= width < 2560px) { .board { --columns: 5; } .column:not(:nth-child(5n + 1)) { scroll-snap-align: none; } .column:not(:nth-child(5n + 1))::after { content: none; } }
+@media (2560px <= width < 3024px) { .board { --columns: 6; } .column:not(:nth-child(6n + 1)) { scroll-snap-align: none; } .column:not(:nth-child(6n + 1))::after { content: none; } }
+@media (3024px <= width < 3488px) { .board { --columns: 7; } .column:not(:nth-child(7n + 1)) { scroll-snap-align: none; } .column:not(:nth-child(7n + 1))::after { content: none; } }
+@media (min-width: 3488px) { .board { --columns: 8; } .column:not(:nth-child(8n + 1)) { scroll-snap-align: none; } .column:not(:nth-child(8n + 1))::after { content: none; } }
 /* Fit to width (js/fit.js): columns keep their full width and the board is zoomed out to fit instead. */
 .fit .board { --column-width: 440px; }
+.fit .column::after { content: none; }
 .column { flex: 0 0 var(--column-width); display: flex; flex-direction: column; gap: 28px; min-width: 0; scroll-snap-align: start; }
 /* Auto margins centre the columns when they fit and collapse to zero when they overflow. */
 .column:first-child { margin-left: auto; }
