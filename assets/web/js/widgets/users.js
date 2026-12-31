@@ -13,14 +13,16 @@ function refreshPresence() {
   for (const view of presenceViews) view();
 }
 
-export function mountUsers({ body }) {
+export function mountUsers({ body, widget }) {
   if (!requireData(body, 'users')) return;
   const row = el('div', 'avatar-row');
   body.append(row);
+  // "Show only…" in the app: the users switched off, by Athom account id rather than Homey user id.
+  const excluded = new Set(widget?.data?.excluded ?? []);
 
   // Athom avatars redirect to a placeholder when none is set, so show initials like the mobile app.
   const views = Object.values(state.data.users)
-    .filter((user) => user.enabled !== false)
+    .filter((user) => user.enabled !== false && !excluded.has(user.athomId))
     .map((user) => {
       const avatar = el('button', 'avatar', initials(user.name ?? ''));
       avatar.type = 'button';
