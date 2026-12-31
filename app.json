@@ -99,6 +99,11 @@
       "path": "/screen-hello",
       "public": true
     },
+    "userPhotos": {
+      "method": "POST",
+      "path": "/user-photos",
+      "public": true
+    },
     "getWidgetModes": {
       "method": "GET",
       "path": "/widget-modes",
