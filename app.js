@@ -92,6 +92,11 @@ const WIDGET_TYPES = {
   weather: 'Weather',
 };
 
+// Where Athom's avatar address redirects to for a user with a photo; without one it goes to a drawn placeholder. How
+// long an answer is kept, so a new photo shows up without asking Athom on every render.
+const PHOTO_HOST = 'https://avatars.athom.com/';
+const PHOTO_TTL = 60 * 60 * 1000;
+
 const matches = (query, ...texts) => texts.some((text) => text?.toLowerCase().includes(query.trim().toLowerCase()));
 
 // How an app widget runs on the web dashboards, chosen in its settings there; the first is the default. Sandboxed
@@ -123,6 +128,7 @@ module.exports = class DashboardApp extends Homey.App {
   async onInit() {
     // Waiting browsers live in memory only; a restart simply asks them for a new code.
     this.pairings = new Map();
+    this.photos = new Map(); // avatar address → { url, checkedAt }
 
     // e.g. "192.168.3.210:80"; a Homey Self-Hosted Server has its own http port, by default 4859.
     const address = await this.homey.cloud.getLocalAddress();
@@ -324,6 +330,37 @@ module.exports = class DashboardApp extends Homey.App {
     const scopes = typeof token === 'string' && token !== '' ? await this.keyScopes(token).catch(() => null) : null;
     if (scopes == null) throw new Error('Homey doesn\'t accept this key.');
     if (scope != null && !grants(scopes, scope)) throw new Error(`This key may not do that (it needs ${scope}).`);
+  }
+
+  // ----- User photos (Users widget) -----
+
+  // Public route, for a key that may view users: user id → photo address, for the users who have a photo. A browser
+  // can't tell by itself, as it isn't shown where an image redirects to.
+  async userPhotos({ token } = {}) {
+    await this.checkKey(token, 'homey.user.readonly');
+    const response = await this.callHomey('/api/manager/users/user', token);
+    if (!response.ok) throw new Error(`Homey refused the users: ${response.status}`);
+    const users = Object.values(await response.json());
+    const urls = await Promise.all(users.map((user) => this.photoUrl(user.avatar)));
+    return Object.fromEntries(users.map((user, index) => [user.id, urls[index]]).filter(([, url]) => url != null));
+  }
+
+  // The photo behind an avatar address, or null. Athom gets no key; if it can't be reached, the last answer stays.
+  async photoUrl(avatar) {
+    if (!avatar) return null;
+    const known = this.photos.get(avatar);
+    if (known != null && Date.now() - known.checkedAt < PHOTO_TTL) return known.url;
+    try {
+      const response = await fetch(avatar, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
+      const location = response.headers.get('location');
+      if (location == null && response.status !== 404) throw new Error(`Athom answered ${response.status}`);
+      const url = location?.startsWith(PHOTO_HOST) ? location : null;
+      this.photos.set(avatar, { url, checkedAt: Date.now() });
+      return url;
+    } catch (error) {
+      this.log(`User photo: ${error.message}`);
+      return known?.url ?? null;
+    }
   }
 
   // ----- How app widgets run on the web dashboards (a widget's settings there) -----

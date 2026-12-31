@@ -1,5 +1,6 @@
 // User avatars and the presence sheet.
 
+import { APP_ID, servedByHomey } from '../config.js';
 import { requireData } from '../data.js';
 import { el, initials } from '../dom.js';
 import { PRESENCE_ICONS } from '../icons.js';
@@ -18,7 +19,7 @@ export function mountUsers({ body }) {
   const row = el('div', 'avatar-row');
   body.append(row);
 
-  // Athom avatars redirect to a placeholder when none is set, so show initials like the mobile app.
+  // Like the mobile app: a user's photo, or initials without one.
   const views = Object.values(state.data.users)
     .filter((user) => user.enabled !== false)
     .map((user) => {
@@ -28,6 +29,7 @@ export function mountUsers({ body }) {
       row.append(avatar);
       const view = () => {
         const current = state.data.users[user.id];
+        drawAvatar(avatar, current);
         avatar.classList.toggle('is-away', current.present === false);
         avatar.setAttribute('aria-label', `${current.name}, ${current.present === false ? 'away' : current.asleep ? 'asleep' : 'at home'}`);
       };
@@ -41,10 +43,38 @@ export function mountUsers({ body }) {
     state.data.users[user.id] = { ...state.data.users[user.id], ...user };
     refreshPresence();
   });
+  loadPhotos();
   return () => {
     stop();
     for (const view of views) presenceViews.delete(view);
   };
+}
+
+// User id → photo address, for the users who have one. Kept between renders, so photos don't flash back to initials.
+let photos = {};
+
+// Only the app can tell a photo from Athom's placeholder (see userPhotos in app.js); served from elsewhere, all users
+// keep their initials.
+async function loadPhotos() {
+  if (!servedByHomey) return;
+  try {
+    photos = await state.client.api('POST', `/api/app/${APP_ID}/user-photos`, { token: state.client.token });
+    refreshPresence();
+  } catch (error) {
+    console.info(`User photos: ${error.message}`);
+  }
+}
+
+// Initials, replaced by the user's photo once it has loaded.
+function drawAvatar(node, user) {
+  const url = photos[user.id];
+  if (url && node.querySelector('img')?.src === url) return;
+  node.textContent = initials(user.name ?? '');
+  if (!url) return;
+  const photo = el('img');
+  photo.alt = '';
+  photo.addEventListener('load', () => node.replaceChildren(photo));
+  photo.src = url;
 }
 
 let profileDialog = null;
@@ -88,7 +118,7 @@ function openProfile(userId) {
 
   const view = () => {
     const user = state.data.users[userId];
-    avatar.textContent = initials(user.name ?? '');
+    drawAvatar(avatar, user);
     name.textContent = user.name;
     for (const { button, value } of presence.buttons) button.setAttribute('aria-pressed', String(user.present === value));
     for (const { button, value } of sleep.buttons) button.setAttribute('aria-pressed', String(user.asleep === value));

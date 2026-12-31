@@ -58,6 +58,10 @@ module.exports = {
     return homey.app.closeHighlightFromScreen(body ?? {});
   },
 
+  async userPhotos({ homey, body }) {
+    return homey.app.userPhotos(body ?? {});
+  },
+
   async getWidgetModes({ homey }) {
     return homey.app.widgetModes();
   },
