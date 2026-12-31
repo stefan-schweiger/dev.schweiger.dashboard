@@ -52,10 +52,12 @@ export function mountUsers({ body }) {
 
 // User id → photo address, for the users who have one. Kept between renders, so photos don't flash back to initials.
 let photos = {};
+// Photos that loaded before are drawn at once; the Timeline redraws every minute.
+const loaded = new Set();
 
 // Only the app can tell a photo from Athom's placeholder (see userPhotos in app.js); served from elsewhere, all users
 // keep their initials.
-async function loadPhotos() {
+export async function loadPhotos() {
   if (!servedByHomey) return;
   try {
     photos = await state.client.api('POST', `/api/app/${APP_ID}/user-photos`, { token: state.client.token });
@@ -65,16 +67,20 @@ async function loadPhotos() {
   }
 }
 
-// Initials, replaced by the user's photo once it has loaded.
-function drawAvatar(node, user) {
+// Initials, replaced by the user's photo once it has loaded. Also used by the Timeline.
+export function drawAvatar(node, user) {
   const url = photos[user.id];
   if (url && node.querySelector('img')?.src === url) return;
   node.textContent = initials(user.name ?? '');
   if (!url) return;
   const photo = el('img');
   photo.alt = '';
-  photo.addEventListener('load', () => node.replaceChildren(photo));
+  photo.addEventListener('load', () => {
+    loaded.add(url);
+    node.replaceChildren(photo);
+  });
   photo.src = url;
+  if (loaded.has(url)) node.replaceChildren(photo);
 }
 
 let profileDialog = null;

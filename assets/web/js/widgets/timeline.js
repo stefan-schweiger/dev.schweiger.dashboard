@@ -1,10 +1,11 @@
 // Notification timeline and its full-history popup.
 
 import { requireData } from '../data.js';
-import { el, initials, note } from '../dom.js';
+import { el, note } from '../dom.js';
 import { BELL_ICON, CHEVRON_DOWN, SHIELD_ICON } from '../icons.js';
 import { subscribe } from '../realtime.js';
 import { state } from '../state.js';
+import { drawAvatar, loadPhotos } from './users.js';
 
 // Entries shown before "View all": the large widget and the small one (notifications_timeline_small).
 const TIMELINE_COLLAPSED = 6;
@@ -54,6 +55,7 @@ export function mountTimeline({ body, widget, small = false }) {
   // Keeps relative times like "2 hours ago" current.
   const timer = setInterval(render, 60_000);
   render();
+  loadPhotos().then(render);
 
   return () => {
     cleanups.forEach((cleanup) => cleanup());
@@ -103,7 +105,7 @@ function renderNotification(notification, { small = false } = {}) {
 
   if (ownerUri === 'homey:manager:presence') {
     avatar.classList.add('is-user');
-    avatar.textContent = initials(segments[1] ?? notification.ownerName ?? '');
+    drawAvatar(avatar, { id: notification.meta?.userId, name: segments[1] ?? notification.ownerName });
   } else if (ownerUri.startsWith('homey:app:')) {
     const icon = el('span', 'mask-icon');
     icon.style.setProperty('--icon', `url("${state.client.base}/app/${encodeURIComponent(ownerUri.slice('homey:app:'.length))}/assets/icon.svg")`);
